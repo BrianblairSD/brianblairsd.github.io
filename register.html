@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tesla Fleet API - One-time Partner Registration</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  label { display: block; margin: 16px 0 4px; font-weight: 600; }
+  input { width: 100%; padding: 8px; font-size: 14px; box-sizing: border-box; }
+  button { margin-top: 20px; padding: 10px 20px; font-size: 15px; cursor: pointer; }
+  pre { background: #f4f4f4; padding: 12px; white-space: pre-wrap; word-break: break-word; }
+  .note { color: #555; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Tesla Partner Registration</h1>
+<p class="note">One-time step. This page runs entirely in your browser: the Client ID and Client Secret you paste below are sent only to Tesla's own servers (fleet-auth.prd.vn.cloud.tesla.com and fleet-api.prd.na.vn.cloud.tesla.com). Nothing is stored or sent anywhere else.</p>
+<label for="cid">Client ID</label>
+<input id="cid" autocomplete="off" spellcheck="false">
+<label for="secret">Client Secret</label>
+<input id="secret" type="password" autocomplete="off" spellcheck="false">
+<button id="go">Register brianblairsd.github.io</button>
+<h3>Result</h3>
+<pre id="out">Not run yet.</pre>
+<script>
+const out = document.getElementById('out');
+function log(msg) { out.textContent += '\n' + msg; }
+document.getElementById('go').addEventListener('click', async () => {
+  const cid = document.getElementById('cid').value.trim();
+  const secret = document.getElementById('secret').value.trim();
+  out.textContent = 'Working...';
+  if (!cid || !secret) { log('Please paste both the Client ID and the Client Secret.'); return; }
+  try {
+    log('Step 1: requesting a partner token from Tesla...');
+    const form = new URLSearchParams();
+    form.set('grant_type', 'client_credentials');
+    form.set('client_id', cid);
+    form.set('client_secret', secret);
+    form.set('scope', 'openid vehicle_device_data energy_device_data');
+    form.set('audience', 'https://fleet-api.prd.na.vn.cloud.tesla.com');
+    const tokRes = await fetch('https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() });
+    const tokText = await tokRes.text();
+    if (!tokRes.ok) { log('Token request failed: HTTP ' + tokRes.status + ' ' + tokText); return; }
+    const partnerToken = JSON.parse(tokText).access_token;
+    log('Partner token received.');
+    log('Step 2: registering the domain with Tesla...');
+    const regRes = await fetch('https://fleet-api.prd.na.vn.cloud.tesla.com/api/1/partner_accounts', { method: 'POST', headers: { 'Authorization': 'Bearer ' + partnerToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ domain: 'brianblairsd.github.io' }) });
+    const regText = await regRes.text();
+    log('Register response: HTTP ' + regRes.status + ' ' + regText);
+    if (!regRes.ok) { log('Registration did not succeed; send Muse the response above.'); return; }
+    log('Step 3: verifying the public key Tesla has on file...');
+    const keyRes = await fetch('https://fleet-api.prd.na.vn.cloud.tesla.com/api/1/partner_accounts/public_key?domain=brianblairsd.github.io', { headers: { 'Authorization': 'Bearer ' + partnerToken } });
+    const keyText = await keyRes.text();
+    log('Public key check: HTTP ' + keyRes.status + ' ' + keyText);
+    log('DONE. Tell Muse the registration finished.');
+  } catch (e) {
+    log('Error: ' + e.message + ' (the browser may have blocked the call; tell Muse)');
+  }
+});
+</script>
+</body>
+</html>
